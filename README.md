@@ -1,4 +1,71 @@
-# VectorDB — Build a Vector Database from Scratch in C++
+# Your-OWN-AI — Vector Database and Local RAG
+
+An educational vector database built from scratch in C++ with a browser UI. It compares brute-force, KD-tree, and HNSW nearest-neighbor search, and includes document retrieval and local RAG question answering through Ollama.
+
+## Project files
+
+| File | Description |
+|---|---|
+| `main.cpp` | C++ backend, vector indexes, REST API, document database, Ollama client, and RAG pipeline. |
+| `index.html` | Frontend UI with search controls, PCA visualization, document management, and Ask AI. |
+| `httplib.h` | Bundled single-header `cpp-httplib` HTTP library. |
+| `benchmark.py` | Benchmark script for HNSW recall and latency against brute force. |
+| `db` | Compiled macOS ARM64 executable; rebuild it for another operating system or CPU. |
+| `.gitignore` | Common build and IDE exclusions. |
+
+## Requirements
+
+- C++17 compiler (`clang++` on macOS or `g++` on Linux/Windows).
+- Python 3.8+ for `benchmark.py`.
+- Ollama is optional for demo vector search and required for document embedding/RAG.
+- Ollama models: `nomic-embed-text` and `llama3.2`.
+
+## Build and run
+
+On macOS or Linux:
+
+```bash
+clang++ -std=c++17 -O2 main.cpp -o db -pthread
+./db
+```
+
+On Windows with MSYS2:
+
+```bash
+g++ -std=c++17 -O2 main.cpp -o db -lws2_32
+./db
+```
+
+Open [http://localhost:8080](http://localhost:8080). For document features, start Ollama and download the models:
+
+```bash
+ollama serve
+ollama pull nomic-embed-text
+ollama pull llama3.2
+```
+
+The server keeps data in memory. Restarting `db` clears inserted vectors and documents and reloads the built-in demo vectors.
+
+## What the project demonstrates
+
+- 16D demo vectors across computer science, mathematics, food, and sports.
+- Cosine, Euclidean, and Manhattan distance metrics.
+- Exact brute-force search and approximate KD-tree/HNSW search.
+- PCA visualization of the demo vector space.
+- Document chunking, embedding, semantic retrieval, and local RAG.
+- REST endpoints for searching, inserting, deleting, benchmarking, and inspecting HNSW.
+
+## Main API routes
+
+`GET /search`, `POST /insert`, `DELETE /delete/:id`, `GET /items`, `GET /benchmark`, `GET /hnsw-info`, `POST /doc/insert`, `POST /doc/search`, `POST /doc/ask`, and `GET /status`.
+
+## Benchmarking
+
+Start the server, then run `python3 benchmark.py`. It reports recall@K and mean server-side latency using synthetic 16D vectors and brute force as the exact reference. These numbers are educational measurements, not production performance claims for high-dimensional embeddings.
+
+## License
+
+MIT
 
 A fully working **Vector Database** built from scratch in C++ with a web UI.  
 Implements **HNSW**, **KD-Tree**, and **Brute Force** search algorithms side-by-side, plus a **RAG pipeline** powered by a local LLM via Ollama.
