@@ -402,7 +402,7 @@ public:
     struct SearchOut { std::vector<Hit> hits; long long us; std::string algo, metric; };
 
     SearchOut search(const std::vector<float>& q, int k,
-                     const std::string& metric, const std::string& algo)
+                     const std::string& metric, const std::string& algo, int ef = 50)
     {
         std::lock_guard<std::mutex> lk(mu);
         auto dfn = getDistFn(metric);
@@ -411,7 +411,7 @@ public:
         std::vector<std::pair<float,int>> raw;
         if      (algo == "bruteforce") raw = bf.knn(q, k, dfn);
         else if (algo == "kdtree")     raw = kdt.knn(q, k, dfn);
-        else                           raw = hnsw.knn(q, k, 50, dfn);
+        else                           raw = hnsw.knn(q, k, ef, dfn);
 
         long long us = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::high_resolution_clock::now() - t0).count();
@@ -834,7 +834,22 @@ int main() {
         auto metric = req.get_param_value("metric"); if (metric.empty()) metric = "cosine";
         auto algo   = req.get_param_value("algo");   if (algo.empty())   algo   = "hnsw";
 
-        auto out = db.search(q, k, metric, algo);
+        int ef = 50;
+        if (req.has_param("ef")) {
+            try {
+                auto value = req.get_param_value("ef");
+                size_t pos = 0;
+                ef = std::stoi(value, &pos);
+                if (pos != value.size() || ef < 1 || ef > 10000)
+                    throw std::invalid_argument("ef");
+            } catch (...) {
+                res.status = 400;
+                res.set_content(R"({"error":"ef must be an integer from 1 to 10000"})", "application/json");
+                return;
+            }
+        }
+
+        auto out = db.search(q, k, metric, algo, ef);
         std::ostringstream ss;
         ss << "{\"results\":[";
         for (size_t i = 0; i < out.hits.size(); i++) {
