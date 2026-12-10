@@ -222,6 +222,28 @@ class HNSW {
             r.push_back(cands[i].second);
         return r;
     }
+    std::vector<int> selectNbrsHeuristic(
+        const std::vector<std::pair<float, int>>& candidates,
+        int maxM, DistFn dist) const {
+        std::vector<int> selected;
+
+        // Candidates arrive sorted by distance to the node we're linking.
+        for (const auto& [distanceToNode, candidateId] : candidates) {
+            if (static_cast<int>(selected.size()) >= maxM) break;
+
+            const auto& candidate = G.at(candidateId).item.emb;
+            bool keep = true;
+            for (int selectedId : selected) {
+                if (dist(candidate, G.at(selectedId).item.emb) <= distanceToNode) {
+                    keep = false;
+                    break;
+                }
+            }
+
+            if (keep) selected.push_back(candidateId);
+        }
+        return selected;
+    }
 
 public:
     HNSW(int m = 16, int efBuild = 200)
@@ -245,7 +267,11 @@ public:
         for (int lc = std::min(topLayer, lvl); lc >= 0; lc--) {
             auto W   = searchLayer(item.emb, ep, ef_build, lc, dist);
             int maxM = (lc == 0) ? M0 : M;
+            #ifdef HNSW_USE_HEURISTIC
+            auto sel = selectNbrsHeuristic(W, maxM, dist);
+#else
             auto sel = selectNbrs(W, maxM);
+#endif
             G[id].nbrs[lc] = sel;
 
             for (int nid : sel) {
@@ -258,9 +284,11 @@ public:
                     for (int c : conn) if (G.count(c))
                         ds.push_back({dist(G[nid].item.emb, G[c].item.emb), c});
                     std::sort(ds.begin(), ds.end());
-                    conn.clear();
-                    for (int i = 0; i < maxM && i < (int)ds.size(); i++)
-                        conn.push_back(ds[i].second);
+                    #ifdef HNSW_USE_HEURISTIC
+                    conn = selectNbrsHeuristic(ds, maxM, dist);
+#else
+                    conn = selectNbrs(ds, maxM);
+#endif
                 }
             }
             if (!W.empty()) ep = W[0].second;
