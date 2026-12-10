@@ -41,6 +41,15 @@ At efSearch = 64, heuristic neighbor selection improved mean Recall@10
 by approximately 25.18 percentage points while maintaining sub-millisecond
 mean server-side search latency.
 
+### Recall-Latency Analysis
+
+![Recall vs efSearch](figures/recall-vs-ef.png)
+
+![Recall-Latency Trade-off](figures/recall-latency.png)
+
+Both graphs report mean results across dataset seeds 42 and 43.
+Raw benchmark logs are available in the [results](results/) directory.
+
 ### 16-dimensional clustered vectors
 
 At 20,000 vectors, mean Recall@10 improved from 75.7% to a reported
@@ -171,3 +180,4 @@ Hierarchical Navigable Small World Graphs."
 https://arxiv.org/abs/1603.09320
 
 The upstream README identifies its license as MIT.
+
