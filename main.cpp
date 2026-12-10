@@ -16,7 +16,11 @@
 #include <fstream>
 #include <climits>
 
-static const int DIMS = 16;   // demo vectors
+#ifndef VECTOR_DB_DIMS
+#define VECTOR_DB_DIMS 16
+#endif
+static constexpr int DIMS = VECTOR_DB_DIMS;
+static_assert(DIMS > 0, "Vector dimension must be positive");
 // Doc embeddings dimension is determined at runtime from Ollama's model output
 
 // =====================================================================
@@ -796,7 +800,9 @@ int main() {
     DocumentDB docDB;
     OllamaClient ollama;
 
-    loadDemo(db);
+    if (DIMS == 16) {
+        loadDemo(db);
+    }
 
     // Check Ollama at startup (non-fatal)
     bool ollamaUp = ollama.isAvailable();

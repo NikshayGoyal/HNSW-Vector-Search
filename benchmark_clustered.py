@@ -5,9 +5,11 @@ import benchmark as b
 
 def main():
     b.BASE = "http://127.0.0.1:8080"
-    count = b.http_get(f"{b.BASE}/stats")["count"]
-    if count != 20:
-        raise SystemExit(f"Expected 20 starter vectors, found {count}. Restart the server first.")
+    stats = b.http_get(f"{b.BASE}/stats")
+    b.DIMS = stats["dims"]
+    expected_count = 20 if b.DIMS == 16 else 0
+    if stats["count"] != expected_count:
+        raise SystemExit(f"Expected {expected_count} starter vectors, found {stats['count']}. Restart the server first.")
 
     rng = random.Random(b.SEED)
     centers = [[rng.gauss(0, 1) for _ in range(b.DIMS)] for _ in range(32)]
