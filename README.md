@@ -1,413 +1,173 @@
-# Your-OWN-AI — Vector Database and Local RAG
+# VectorDB | HNSW Optimization & Local RAG
 
-An educational vector database built from scratch in C++ with a browser UI. It compares brute-force, KD-tree, and HNSW nearest-neighbor search, and includes document retrieval and local RAG question answering through Ollama.
+A C++17 vector search engine extending Hierarchical Navigable Small World
+(HNSW) indexing with diversity-aware neighbor selection, configurable vector
+dimensions, and tunable search parameters.
 
-## Project files
+## Key Contributions
 
-| File | Description |
-|---|---|
-| `main.cpp` | C++ backend, vector indexes, REST API, document database, Ollama client, and RAG pipeline. |
-| `index.html` | Frontend UI with search controls, PCA visualization, document management, and Ask AI. |
-| `httplib.h` | Bundled single-header `cpp-httplib` HTTP library. |
-| `benchmark.py` | Benchmark script for HNSW recall and latency against brute force. |
-| `db` | Compiled macOS ARM64 executable; rebuild it for another operating system or CPU. |
-| `.gitignore` | Common build and IDE exclusions. |
+- Implemented the neighbor-selection heuristic from Algorithm 4 of the HNSW
+  research paper for graph construction and edge pruning.
+- Added configurable vector dimensionality through compile-time flags.
+- Exposed efSearch through the REST API with input validation.
+- Benchmarked simple and heuristic HNSW on Gaussian and clustered datasets.
+- Evaluated recall-latency trade-offs across six efSearch values and two
+  independent dataset seeds.
 
-## Requirements
+## Experimental Results
 
-- C++17 compiler (`clang++` on macOS or `g++` on Linux/Windows).
-- Python 3.8+ for `benchmark.py`.
-- Ollama is optional for demo vector search and required for document embedding/RAG.
-- Ollama models: `nomic-embed-text` and `llama3.2`.
+### 384-dimensional clustered vectors
 
-## Build and run
+Configuration:
+- 20,000 indexed vectors per seed
+- 32 synthetic clusters
+- 200 held-out queries per seed
+- Cosine distance
+- M = 16, M0 = 32, efConstruction = 200
+- Dataset seeds: 42 and 43
 
-On macOS or Linux:
+| efSearch | Baseline Recall@10 | Heuristic Recall@10 | Heuristic Mean Latency |
+|----------|-------------------|---------------------|------------------------|
+| 16 | 67.50% | 82.35% | 0.562 ms |
+| 32 | 71.78% | 94.58% | 0.791 ms |
+| 50 | 73.33% | 98.43% | 0.890 ms |
+| 64 | 73.88% | 99.05% | 0.958 ms |
+| 128 | 74.85% | 99.975% | 1.272 ms |
+| 256 | 75.08% | 100.00% | 1.698 ms |
+
+Results are averaged across both dataset seeds.
+
+At efSearch = 64, heuristic neighbor selection improved mean Recall@10
+by approximately 25.18 percentage points while maintaining sub-millisecond
+mean server-side search latency.
+
+### 16-dimensional clustered vectors
+
+At 20,000 vectors, mean Recall@10 improved from 75.7% to a reported
+100% across two dataset seeds.
+
+On unclustered Gaussian vectors, both variants achieved approximately
+99.7-99.8% Recall@10 at 20,000 vectors.
+
+## System Architecture
+
+```text
+Client / Web UI
+       |
+    REST API
+       |
+    VectorDB
+       |
+       +-- Brute-force search
+       +-- KD-Tree search
+       +-- HNSW search
+              |
+              +-- Simple neighbor selection
+              +-- Heuristic neighbor selection
+```
+
+The inherited local RAG pipeline uses Ollama for document embedding,
+HNSW for semantic retrieval, and Llama 3.2 for answer generation.
+
+## Build and Run
+
+Requirements:
+- C++17 compiler
+- MSYS2 UCRT64 on Windows
+- Python 3.8+
+- Ollama (optional, for document retrieval and local RAG)
+
+### Standard 16D demo
+
+Run in MSYS2 UCRT64:
 
 ```bash
-clang++ -std=c++17 -O2 main.cpp -o db -pthread
-./db
+g++ -std=c++17 -O2 -pthread main.cpp -o vector-db.exe -lws2_32
+./vector-db.exe
 ```
 
-On Windows with MSYS2:
+Open http://127.0.0.1:8080 in your browser.
+
+### 384D baseline build
 
 ```bash
-g++ -std=c++17 -O2 main.cpp -o db -lws2_32
-./db
+g++ -std=c++17 -O2 -pthread -DVECTOR_DB_DIMS=384 main.cpp -o vector-db-384-baseline.exe -lws2_32
+./vector-db-384-baseline.exe
 ```
 
-Open [http://localhost:8080](http://localhost:8080). For document features, start Ollama and download the models:
+### 384D heuristic build
 
 ```bash
-ollama serve
-ollama pull nomic-embed-text
-ollama pull llama3.2
+g++ -std=c++17 -O2 -pthread -DVECTOR_DB_DIMS=384 -DHNSW_USE_HEURISTIC main.cpp -o vector-db-384-heuristic.exe -lws2_32
+./vector-db-384-heuristic.exe
 ```
 
-The server keeps data in memory. Restarting `db` clears inserted vectors and documents and reloads the built-in demo vectors.
+Run one server at a time. Restart it before each benchmark.
 
-## What the project demonstrates
+## Reproduce Experiments
 
-- 16D demo vectors across computer science, mathematics, food, and sports.
-- Cosine, Euclidean, and Manhattan distance metrics.
-- Exact brute-force search and approximate KD-tree/HNSW search.
-- PCA visualization of the demo vector space.
-- Document chunking, embedding, semantic retrieval, and local RAG.
-- REST endpoints for searching, inserting, deleting, benchmarking, and inspecting HNSW.
-
-## Main API routes
-
-`GET /search`, `POST /insert`, `DELETE /delete/:id`, `GET /items`, `GET /benchmark`, `GET /hnsw-info`, `POST /doc/insert`, `POST /doc/search`, `POST /doc/ask`, and `GET /status`.
-
-## Benchmarking
-
-Start the server, then run `python3 benchmark.py`. It reports recall@K and mean server-side latency using synthetic 16D vectors and brute force as the exact reference. These numbers are educational measurements, not production performance claims for high-dimensional embeddings.
-
-## License
-
-MIT
-
-A fully working **Vector Database** built from scratch in C++ with a web UI.  
-Implements **HNSW**, **KD-Tree**, and **Brute Force** search algorithms side-by-side, plus a **RAG pipeline** powered by a local LLM via Ollama.
-
-> Built as an educational project to show how production vector databases like Pinecone, Weaviate, and Chroma actually work under the hood.
-
----
-
-## What This Project Does
-
-| Feature | Description |
-|---|---|
-| **3 Search Algorithms** | HNSW (production-grade), KD-Tree, Brute Force — run all three and compare speed |
-| **3 Distance Metrics** | Cosine similarity, Euclidean distance, Manhattan distance |
-| **16D Demo Vectors** | 20 pre-loaded semantic vectors across 4 categories (CS, Math, Food, Sports) |
-| **2D PCA Scatter Plot** | Live visualization of semantic space — watch clusters form |
-| **Real Document Embedding** | Paste any text → Ollama embeds it with `nomic-embed-text` (768D) |
-| **RAG Pipeline** | Ask questions about your documents → HNSW retrieves context → local LLM answers |
-| **Full REST API** | CRUD endpoints: insert, delete, search, benchmark, hnsw-info |
-
----
-
-## How It Works
-
-```
-Your Text
-    │
-    ▼
-Ollama (nomic-embed-text)          ← converts text to a 768-dimensional vector
-    │
-    ▼
-HNSW Index (C++)                   ← indexes the vector in a multilayer graph
-    │
-    ▼
-Semantic Search                    ← finds nearest neighbors in vector space
-    │
-    ▼
-Ollama (llama3.2)                  ← reads retrieved chunks, generates an answer
-    │
-    ▼
-Answer
-```
-
-**HNSW (Hierarchical Navigable Small World)** is the same algorithm used by Pinecone, Weaviate, Chroma, and Milvus. It builds a multilayer graph where each layer is progressively sparser — searches start at the top layer and zoom in, achieving O(log N) complexity instead of O(N) for brute force.
-
----
-
-## Prerequisites
-
-You need **3 things** installed on your Windows laptop:
-
-1. **MSYS2** (gives you g++ compiler)
-2. **Git**
-3. **Ollama** (runs the local AI models)
-
----
-
-## Step-by-Step Setup (Windows)
-
-### Step 1 — Install MSYS2 (C++ Compiler)
-
-1. Go to **https://www.msys2.org** and download the installer
-2. Run the installer, keep default path (`C:\msys64`)
-3. After install, open **MSYS2 UCRT64** from Start Menu (the orange icon)
-4. Run these commands inside the MSYS2 terminal:
-
-```bash
-pacman -Syu
-```
-*(Close and reopen the terminal if it asks you to)*
-
-```bash
-pacman -S mingw-w64-ucrt-x86_64-gcc
-```
-
-5. Add g++ to your Windows PATH:
-   - Press `Win + R`, type `sysdm.cpl`, press Enter
-   - Click **Advanced** → **Environment Variables**
-   - Under **System variables**, find **Path**, click **Edit**
-   - Click **New** and add: `C:\msys64\ucrt64\bin`
-   - Click OK on all windows
-   - **Open a new PowerShell** and verify:
-   ```
-   g++ --version
-   ```
-   You should see something like `g++ (GCC) 15.x.x`
-
----
-
-### Step 2 — Install Git
-
-1. Go to **https://git-scm.com/download/win** and download Git for Windows
-2. Run the installer with default settings
-3. Verify in PowerShell:
-```
-git --version
-```
-
----
-
-### Step 3 — Install Ollama (Local AI Models)
-
-1. Go to **https://ollama.com** and click **Download for Windows**
-2. Run the installer
-3. Ollama starts automatically in the system tray
-4. Open **PowerShell** and pull the two required models:
+Run in PowerShell while the appropriate server is running:
 
 ```powershell
-ollama pull nomic-embed-text
+py -u benchmark_clustered.py
 ```
-*(~274 MB — this is the embedding model)*
+
+For the efSearch sweep, use a fresh 384D server:
 
 ```powershell
-ollama pull llama3.2
+py -u benchmark_ef.py
 ```
-*(~2 GB — this is the language model)*
 
-5. Verify Ollama is running:
-```powershell
-ollama list
-```
-You should see both models listed.
-
-> **Minimum specs for Ollama:** 8GB RAM recommended. The models will use ~3GB total.
-
----
-
-### Step 4 — Clone the Repository
-
-Open **PowerShell** and run:
+Independent dataset validation:
 
 ```powershell
-git clone https://github.com/YOUR_USERNAME/VectorDB.git
-cd VectorDB
+py -u benchmark_ef_seed43.py
 ```
 
-*(Replace `YOUR_USERNAME` with the actual GitHub username)*
+Restart the server between every experiment.
 
----
+## REST API
 
-### Step 5 — Compile the C++ Server
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| GET | /search | Nearest-neighbor retrieval |
+| POST | /insert | Insert a vector |
+| DELETE | /delete/:id | Remove a vector |
+| GET | /stats | Database statistics |
+| GET | /items | List vectors |
+| GET | /benchmark | Compare search algorithms |
+| GET | /hnsw-info | Inspect graph structure |
 
-Inside the `VectorDB` folder, run:
+The /search endpoint accepts an optional ef parameter from 1 to 10000.
+The default value is 50.
 
-```powershell
-g++ -std=c++17 -O2 main.cpp -o db -lws2_32
-```
+## Limitations
 
-This produces `db.exe`. It takes about 10–20 seconds.
+- All reported optimization results use synthetic datasets.
+- Latencies measure server-side search and exclude HTTP overhead.
+- Index construction time, peak memory and concurrent throughput remain
+  unmeasured.
+- The engine stores data in memory.
+- Benchmark results depend on hardware and dataset distribution.
+- Real embedding retrieval and end-to-end RAG quality require separate
+  evaluation.
 
-> **Troubleshooting:**
-> - `g++: command not found` → MSYS2 not in PATH, redo Step 1 point 5
-> - `undefined reference to WSA...` → missing `-lws2_32` flag, add it
-> - Takes too long? Remove `-O2` for faster (but slower executable) compile
+## References and Attribution
 
----
+This project extends the existing implementation at:
+https://github.com/bhavyam3hta/vector-search-engine
 
-### Step 6 — Run Everything
+The original repository provides the C++ search engine, REST API,
+browser interface and local RAG pipeline.
 
-**Terminal 1** — Start Ollama (if not already running):
-```powershell
-ollama serve
-```
-*(If Ollama is already in the system tray, skip this)*
+My contributions include heuristic neighbor selection, configurable
+dimensions, efSearch tuning, and reproducible comparative experiments.
 
-**Terminal 2** — Start the VectorDB server:
-```powershell
-./db
-```
+Research reference:
 
-You should see:
-```
-=== VectorDB Engine ===
-http://localhost:8080
-20 demo vectors | 16 dims | HNSW+KD-Tree+BruteForce
-Ollama: ONLINE
-  embed model: nomic-embed-text  gen model: llama3.2
-```
+Malkov, Y. A. and Yashunin, D. A.
+"Efficient and Robust Approximate Nearest Neighbor Search Using
+Hierarchical Navigable Small World Graphs."
+https://arxiv.org/abs/1603.09320
 
-**Open your browser** and go to:
-```
-http://localhost:8080
-```
-
----
-
-## Using the Application
-
-### Tab 1: Search (Demo Vectors)
-
-- Type any concept in the search box: `binary tree`, `sushi`, `basketball`, `calculus`
-- Choose your algorithm: **HNSW**, **KD-Tree**, or **Brute Force**
-- Choose distance metric: **Cosine**, **Euclidean**, or **Manhattan**
-- Click **⚡ SEARCH** — results appear with distances, the matching point glows on the scatter plot
-- Click **▶ COMPARE ALL ALGOS** to run all 3 algorithms and compare their speed
-
-**The scatter plot** shows all 20 vectors projected to 2D using PCA. Notice how the 4 semantic categories (CS, Math, Food, Sports) form distinct clusters — this is what "semantic similarity" looks like visually.
-
-### Tab 2: Documents (Real Embeddings)
-
-This uses Ollama to generate **real 768-dimensional embeddings** from any text.
-
-1. Type a title (e.g., `Operating Systems Notes`)
-2. Paste any text — lecture notes, textbook paragraphs, Wikipedia articles
-3. Click **⚡ EMBED & INSERT**
-4. Long documents are automatically split into overlapping 250-word chunks
-5. Each chunk gets its own embedding and is stored in a separate HNSW index
-
-### Tab 3: Ask AI (RAG Pipeline)
-
-1. Make sure you have inserted some documents in Tab 2 first
-2. Type a question about your documents
-3. Click **🤖 ASK AI**
-
-What happens behind the scenes:
-```
-1. Your question → embedded with nomic-embed-text (768D vector)
-2. HNSW search → finds 3 most semantically similar chunks
-3. Retrieved chunks → sent as context to llama3.2
-4. llama3.2 → generates an answer based only on your documents
-```
-
-The answer streams in with a typewriter effect. Click the **context chips** to see exactly which chunks the AI used.
-
----
-
-## REST API Reference
-
-The server exposes a full REST API at `http://localhost:8080`.
-
-### Demo Vector Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/search?v=f1,f2,...&k=5&metric=cosine&algo=hnsw` | K-NN search |
-| `POST` | `/insert` | Insert a demo vector |
-| `DELETE` | `/delete/:id` | Delete by ID |
-| `GET` | `/items` | List all demo vectors |
-| `GET` | `/benchmark?v=...&k=5&metric=cosine` | Compare all 3 algorithms |
-| `GET` | `/hnsw-info` | HNSW graph structure and layer stats |
-| `GET` | `/stats` | Database statistics |
-
-### Document & RAG Endpoints
-
-| Method | Endpoint | Body | Description |
-|---|---|---|---|
-| `POST` | `/doc/insert` | `{"title":"...","text":"..."}` | Embed and store document |
-| `GET` | `/doc/list` | — | List all stored documents |
-| `DELETE` | `/doc/delete/:id` | — | Delete document chunk |
-| `POST` | `/doc/ask` | `{"question":"...","k":3}` | RAG: retrieve + generate |
-| `GET` | `/status` | — | Ollama status and model info |
-
-### Example: Search via curl
-
-```powershell
-curl "http://localhost:8080/search?v=0.9,0.8,0.7,0.6,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1&k=3&metric=cosine&algo=hnsw"
-```
-
-### Example: Ask a question via curl
-
-```powershell
-curl -X POST http://localhost:8080/doc/ask `
-  -H "Content-Type: application/json" `
-  -d '{"question":"What is dynamic programming?","k":3}'
-```
-
----
-
-## Project Structure
-
-```
-VectorDB/
-├── main.cpp        ← C++ backend (HNSW, KD-Tree, BruteForce, REST API, RAG)
-├── httplib.h       ← Single-header HTTP server library (cpp-httplib)
-├── index.html      ← Frontend (PCA scatter plot, chat UI, benchmark)
-└── README.md       ← This file
-```
-
-### Architecture (main.cpp)
-
-```
-BruteForce          O(N·d)      Exact, baseline
-KDTree              O(log N)    Exact, axis-aligned partitioning
-HNSW                O(log N)    Approximate, multilayer small-world graph
-
-VectorDB            Unified interface over all 3 (16D demo vectors)
-DocumentDB          HNSW-only index for real Ollama embeddings (768D)
-OllamaClient        HTTP client → /api/embeddings + /api/generate
-```
-
----
-
-## Algorithm Deep Dive
-
-### HNSW (Hierarchical Navigable Small World)
-
-Nodes are inserted into a multilayer graph. Each node randomly gets assigned a maximum layer. Layer 0 has all nodes with many connections; higher layers have fewer nodes (exponentially fewer) with longer-range connections.
-
-**Insert:** Start at the top layer, greedily find the nearest node, drop a layer, repeat. At each layer from your assigned max down to 0, run a beam search (ef_construction=200) and connect to the M nearest neighbors bidirectionally.
-
-**Search:** Same greedy descent from top layer. At layer 0, expand to ef nearest candidates using a priority queue.
-
-**Why it's fast:** The upper layers act like a highway — you quickly get to the right neighborhood, then zoom in at layer 0.
-
-### KD-Tree (K-Dimensional Tree)
-
-Binary space partitioning. Each node splits space along one dimension (cycling through all dimensions). Search prunes entire subtrees when the closest possible point in that subtree can't beat the current best — the "ball within hyperslab" check.
-
-**Weakness:** Degrades with high dimensions (curse of dimensionality). Works well for ≤20D, becomes close to brute force at 768D.
-
-### Why HNSW Wins at High Dimensions
-
-KD-Tree pruning relies on axis-aligned distance bounds. In high dimensions, almost all the space is near the boundary of the hypersphere — no subtrees get pruned. HNSW's graph-based approach doesn't have this problem.
-
----
-
-## Common Issues
-
-| Problem | Fix |
-|---|---|
-| `Ollama: OFFLINE` in header | Run `ollama serve` in a terminal |
-| Embedding takes forever | Ollama is downloading the model on first use, wait 2 min |
-| `g++: command not found` | Add `C:\msys64\ucrt64\bin` to Windows PATH |
-| Port 8080 already in use | Kill the process: `netstat -ano \| findstr 8080` then `taskkill /PID <pid> /F` |
-| LLM answer is slow | Normal — llama3.2 takes 10–30s on a laptop CPU. Use llama3.2:1b for faster answers |
-
-### Use a Smaller/Faster LLM
-
-If llama3.2 is too slow on your laptop, switch to the 1B model:
-
-```powershell
-ollama pull llama3.2:1b
-```
-
-Then edit [main.cpp](main.cpp) line where `genModel` is set:
-```cpp
-std::string genModel = "llama3.2:1b";   // change this
-```
-Recompile and restart.
-
----
-
-## License
-
-MIT — use this however you want.
+The upstream README identifies its license as MIT.
