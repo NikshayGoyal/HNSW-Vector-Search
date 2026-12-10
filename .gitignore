@@ -16,3 +16,8 @@ bin/
 # OS files
 .DS_Store
 Thumbs.db
+
+/db
+
+__pycache__/
+*.pyc
